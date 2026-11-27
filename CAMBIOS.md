@@ -443,6 +443,30 @@ eliminado no reaparece solo.
 
 ---
 
+### 18. Catálogo real de pasillos
+
+**Qué se cambió**
+
+- Se reemplazó el catálogo por la lista entregada: **22 pasillos y 638
+  productos**.
+- Cada pasillo quedó con su nombre visible tal como se usa en el depósito
+  (por ejemplo `PASILLO 1 (PARED)`, `PASILLO 7 PARTE 2`, `ARRIBA 1`).
+- Las cantidades por bulto (`*12`, `*24`, `*1000`) se mantienen dentro del
+  nombre del producto.
+- Se quitaron un renglón `#ERROR!` y un producto repetido
+  (`PASTA CAPRI LARGA*12` en el PASILLO 2).
+- Se unificó la escritura de las cantidades: `* 24` y ` *24` quedan como
+  `*24`, para que no existan dos variantes del mismo producto.
+- Ya no se combinan pasillos en una sola tarjeta: cada parte (por ejemplo
+  `PASILLO 5 PARTE 1` y `PARTE 2`) tiene la suya.
+
+**Cómo mejora**
+
+El inicio, el panel y Entregas muestran los pasillos que realmente se cuentan,
+con los nombres que usa el equipo. Los 23 pasillos anteriores se retiraron.
+
+---
+
 ## Hallazgos corregidos
 
 | ID | Hallazgo | Estado |

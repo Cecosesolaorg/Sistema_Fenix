@@ -536,28 +536,13 @@ function renderizarPasillosInicio() {
 
     // Claves que se deben combinar en una sola tarjeta (grupos)
     // Formato: { tarjetaKey: [key1, key2, ...] }
-    const GRUPOS_COMBINADOS = {
-        'GRUPO-GALLETAS': {
-            label: 'PASILLO GALLETAS',
-            icon: 'fa-cookie',
-            keys: ['04-PASILLO-GALLETAS 1', '05-PASILLO-GALLETAS 2']
-        },
-        'GRUPO-SALSA': {
-            label: 'PASILLO SALSA',
-            icon: 'fa-bottle-droplet',
-            keys: ['PASILLO 5 SALSA 1', 'PASILLO 5 SALSA 2']
-        },
-        'GRUPO-JABON': {
-            label: 'PASILLO JABÓN',
-            icon: 'fa-pump-soap',
-            keys: ['PASILLO 6 JABON 1', 'PASILLO 6 JABON 2']
-        },
-        'GRUPO-DEPOSITO-ABAJO': {
-            label: 'DEPÓSITO ABAJO',
-            icon: 'fa-warehouse',
-            keys: ['18-DEPOSITO-PARTE-DE-VIVERES-1', '18-DEPOSITO-PARTE-DEL-JABON-2']
-        }
-    };
+    //
+    // Con el catálogo actual cada pasillo tiene su propia tarjeta (incluidas
+    // las partes 1 y 2). El mecanismo queda disponible por si se quiere
+    // volver a combinar dos claves:
+    //   'GRUPO-EJEMPLO': { label: 'PASILLO 5', icon: 'fa-layer-group',
+    //                      keys: ['PASILLO 5 PARTE 1', 'PASILLO 5 PARTE 2'] }
+    const GRUPOS_COMBINADOS = {};
 
     // Construir set de claves que están en algún grupo
     const clavesEnGrupo = new Set();
