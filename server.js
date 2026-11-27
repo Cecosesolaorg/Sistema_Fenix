@@ -645,6 +645,46 @@ function writePasillosConfig(data) {
     try { fs.chmodSync(PASILLOS_CONFIG_PATH, 0o600); } catch (e) { }
 }
 
+/**
+ * Alinea las claves de pasillos_config.json con las del catálogo.
+ * Arregla claves viejas con espacios sobrantes o con otro formato (por
+ * ejemplo "PARED 1 ") que hacían que el panel mostrara un ajuste distinto
+ * al del pasillo real, como si el pasillo estuviera en dos estados.
+ */
+function alinearConfigConCatalogo() {
+    const config = readPasillosConfig();
+    const catalogo = readProductsData();
+    let cambios = 0;
+
+    for (const clave of Object.keys(config)) {
+        const limpia = clave.trim();
+        if (limpia === clave) continue;
+        // Sólo se renombra si la clave limpia es un pasillo que existe.
+        if (!Object.prototype.hasOwnProperty.call(catalogo, limpia)) continue;
+
+        config[limpia] = Object.assign({}, config[clave] || {}, config[limpia] || {}, {
+            // Un ajuste guardado con la clave mal escrita nunca llegó a
+            // aplicarse: el pasillo se estaba mostrando igual. Se conserva
+            // visible, y si de verdad se quiere desactivar ahora sí se puede.
+            enabled: (config[limpia] && config[limpia].enabled !== undefined)
+                ? config[limpia].enabled
+                : true
+        });
+        delete config[clave];
+        cambios++;
+    }
+
+    if (cambios > 0) {
+        try {
+            writePasillosConfig(config);
+            console.log(`  ✔ ${cambios} ajuste(s) de pasillo realineado(s) con el catálogo`);
+        } catch (e) {
+            console.error('No se pudo realinear la configuración de pasillos:', e.message);
+        }
+    }
+    return cambios;
+}
+
 /** Anota una acción en registros/historial.json (máximo 500 eventos). */
 function registrarHistorial(usuario, accion) {
     try {
@@ -1747,6 +1787,14 @@ const requestHandler = (req, res) => {
                 const fusion = Object.assign({}, actual);
 
                 for (const key of Object.keys(data)) {
+                    // Un valor null significa "borrar este pasillo de la configuración".
+                    // Sin esto, el ajuste quedaba en el servidor y el pasillo
+                    // reaparecía en todos los equipos.
+                    if (data[key] === null) {
+                        delete fusion[key];
+                        continue;
+                    }
+
                     const previo = actual[key] || {};
                     const nuevo = (data[key] && typeof data[key] === 'object') ? data[key] : {};
                     const extrasPrevios = Array.isArray(previo.extraProducts) ? previo.extraProducts.slice() : [];
@@ -2384,6 +2432,18 @@ const requestHandler = (req, res) => {
                 return;
             }
 
+            // Se borra también su ajuste: si quedaba guardado, el pasillo
+            // reaparecía en los demás equipos al sincronizar.
+            try {
+                const config = readPasillosConfig();
+                if (Object.prototype.hasOwnProperty.call(config, pasilloId)) {
+                    delete config[pasilloId];
+                    writePasillosConfig(config);
+                }
+            } catch (e) {
+                console.error('No se pudo borrar el ajuste del pasillo', pasilloId, e.message);
+            }
+
             sendJson(res, 200, { status: 'success', message: 'Pasillo eliminado' });
 
         });
@@ -2416,6 +2476,14 @@ try {
 } catch (e) {
     console.error('Error migrando contraseñas:', e.message);
 }
+
+// Claves viejas del panel ("PARED 1 " con espacio, etc.) se alinean una vez.
+try {
+    alinearConfigConCatalogo();
+} catch (e) {
+    console.error('Error alineando la configuración de pasillos:', e.message);
+}
+
 securePermissions();
 
 // ── Servidores ──────────────────────────────────────────────────────────────

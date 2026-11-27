@@ -1412,8 +1412,9 @@ document.addEventListener('DOMContentLoaded', () => {
     const pasillosNavBtn = document.querySelector('[data-target="view-pasillos"]');
     if (pasillosNavBtn) {
         pasillosNavBtn.addEventListener('click', () => {
-            const container = document.getElementById('pasillos-list-container');
-            if (container && !container.innerHTML.trim()) renderPasillosView();
+            // Se refresca desde el servidor: otro equipo pudo habilitar,
+            // renombrar o cambiar el icono de un pasillo.
+            sincronizarConfigPasillos().then(renderPasillosView);
         });
     }
 
@@ -1455,6 +1456,77 @@ function savePasillosConfig(config) {
         console.error('Error sincronizando config global con servidor:', err);
         return false;
     });
+}
+
+// Guarda UN pasillo y envía al servidor sólo lo que cambió. Así un equipo con
+// datos viejos no pisa los ajustes hechos desde otro teléfono.
+function guardarCambioPasillo(key, cambios) {
+    const config = getPasillosConfig();
+    const fusion = Object.assign({}, config[key] || {});
+    Object.keys(cambios || {}).forEach(function (campo) {
+        if (cambios[campo] === undefined) delete fusion[campo];
+        else fusion[campo] = cambios[campo];
+    });
+    config[key] = fusion;
+    localStorage.setItem(PASILLOS_CONFIG_KEY, JSON.stringify(config));
+
+    const delta = {};
+    delta[key] = cambios || {};
+    return fetch('/api/pasillos-config', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(delta)
+    }).then(function (res) {
+        return res.ok;
+    }).catch(function (err) {
+        console.error('Error guardando el pasillo ' + key + ':', err);
+        return false;
+    });
+}
+
+// El panel mostraba la copia guardada en este navegador y la volvía a subir
+// entera: un equipo atrasado deshacía lo que se había hecho desde un celular.
+// Ahora, al abrir Pasillos, primero se lee la configuración del servidor.
+let sincronizandoConfigPasillos = null;
+
+function sincronizarConfigPasillos() {
+    if (sincronizandoConfigPasillos) return sincronizandoConfigPasillos;
+
+    sincronizandoConfigPasillos = fetch('/api/pasillos-config?t=' + Date.now(), { cache: 'no-store' })
+        .then(function (res) { return res.ok ? res.json() : null; })
+        .then(function (remoto) {
+            if (!remoto || typeof remoto !== 'object' || Array.isArray(remoto)) return;
+            const local = getPasillosConfig();
+
+            Object.keys(remoto).forEach(function (key) {
+                const cfgRemota = remoto[key];
+                if (!cfgRemota || typeof cfgRemota !== 'object') return;
+                const cfgLocal = local[key] || {};
+
+                // Manda el servidor: nombre, habilitado, icono y último inventario.
+                const fusion = Object.assign({}, cfgLocal, cfgRemota);
+
+                // Los productos agregados sin conexión se conservan al final,
+                // en las posiciones que el servidor todavía no conoce.
+                const extraRemotos = Array.isArray(cfgRemota.extraProducts) ? cfgRemota.extraProducts.slice() : [];
+                const extraLocales = Array.isArray(cfgLocal.extraProducts) ? cfgLocal.extraProducts : [];
+                for (let i = extraRemotos.length; i < extraLocales.length; i++) {
+                    if (extraLocales[i] !== undefined) extraRemotos[i] = extraLocales[i];
+                }
+                fusion.extraProducts = extraRemotos;
+                local[key] = fusion;
+            });
+
+            localStorage.setItem(PASILLOS_CONFIG_KEY, JSON.stringify(local));
+        })
+        .catch(function (err) {
+            console.error('No se pudo leer la configuración de pasillos:', err);
+        })
+        .then(function () {
+            sincronizandoConfigPasillos = null;
+        });
+
+    return sincronizandoConfigPasillos;
 }
 
 window.agregarPasilloNuevo = function () {
@@ -1511,10 +1583,10 @@ window.agregarPasilloNuevo = function () {
         if (!window.ALL_PRODUCTS) window.ALL_PRODUCTS = {};
         window.ALL_PRODUCTS[id] = [];
 
-        // 3. Guardar config en este equipo y en el servidor
-        const config = getPasillosConfig();
-        config[id] = { name: safeName, isCustom: true, extraProducts: [], enabled: true };
-        const guardadoEnServidor = await savePasillosConfig(config);
+        // 3. Guardar config en este equipo y en el servidor (sólo este pasillo)
+        const guardadoEnServidor = await guardarCambioPasillo(id, {
+            name: safeName, isCustom: true, extraProducts: [], enabled: true
+        });
 
         renderPasillosView();
         if (typeof mostrarToastSistema === 'function') {
@@ -1550,7 +1622,10 @@ function repararPasillosSoloLocales(claves, config) {
             body: JSON.stringify({ id: k, nombre: nombre, productos: [] })
         }).then(function (res) {
             if (!res.ok) throw new Error('HTTP ' + res.status);
-            return savePasillosConfig(config);
+            // Sólo se reenvía el ajuste de este pasillo, no todo el mapa.
+            return guardarCambioPasillo(k, {
+                name: nombre, isCustom: true, extraProducts: cfg.extraProducts || [], enabled: cfg.enabled !== false
+            });
         }).then(function () {
             if (typeof mostrarToastSistema === 'function') {
                 mostrarToastSistema('🔧 Pasillo "' + nombre + '" guardado en el servidor.');
@@ -1640,11 +1715,9 @@ window.elegirIconoPasillo = function (key) {
     overlay.querySelector('#modal-icono-nombre').textContent = displayName;
 
     const guardar = function (icono) {
-        const nuevaConfig = getPasillosConfig();
-        nuevaConfig[key] = Object.assign({}, nuevaConfig[key] || {});
-        if (icono) nuevaConfig[key].icon = icono;
-        else delete nuevaConfig[key].icon;
-        savePasillosConfig(nuevaConfig);
+        // null = sin icono propio (vuelve al automático). Se envía sólo este
+        // cambio para no pisar los demás pasillos.
+        guardarCambioPasillo(key, { icon: icono || null });
 
         const el = document.getElementById('icono-pasillo-' + key.replace(/\W/g, '_'));
         if (el) {
@@ -1828,21 +1901,19 @@ function renombrarPasillo(key) {
     const current = (config[key] && config[key].name) || defaultName;
     const nuevo = prompt('Nuevo nombre para el pasillo:', current);
     if (!nuevo || !nuevo.trim()) return;
-    if (!config[key]) config[key] = { enabled: true, extraProducts: [] };
-    config[key].name = nuevo.trim().toUpperCase();
-    savePasillosConfig(config);
+    guardarCambioPasillo(key, { name: nuevo.trim().toUpperCase() });
     const el = document.getElementById('name-display-' + key.replace(/\W/g, '_'));
-    if (el) el.textContent = config[key].name;
+    if (el) el.textContent = nuevo.trim().toUpperCase();
     mostrarToastSistema('✅ Pasillo renombrado. Los cambios se reflejarán en el Inicio.');
 }
 
 function toggleHabilitarPasillo(key) {
     const config = getPasillosConfig();
-    if (!config[key]) config[key] = { enabled: true, extraProducts: [] };
-    config[key].enabled = !config[key].enabled;
-    savePasillosConfig(config);
+    const actual = !(config[key] && config[key].enabled === false);
+    const nuevo = !actual;
+    guardarCambioPasillo(key, { enabled: nuevo });
     renderPasillosView();
-    mostrarToastSistema(config[key].enabled ? '✅ Pasillo habilitado en el Inicio.' : '⛔ Pasillo deshabilitado en el Inicio.');
+    mostrarToastSistema(nuevo ? '✅ Pasillo habilitado en el Inicio.' : '⛔ Pasillo deshabilitado en el Inicio.');
 }
 
 function eliminarPasilloDefinitivo(key) {
@@ -1855,9 +1926,18 @@ function eliminarPasilloDefinitivo(key) {
     }).then(r => r.json()).then(res => {
         if (res.status === 'success') {
             if (window.ALL_PRODUCTS) delete window.ALL_PRODUCTS[key];
+
+            // Se borra también del servidor: si el ajuste quedaba guardado,
+            // el pasillo volvía a aparecer al sincronizar.
             const config = getPasillosConfig();
             if (config[key]) delete config[key];
-            savePasillosConfig(config);
+            localStorage.setItem(PASILLOS_CONFIG_KEY, JSON.stringify(config));
+            fetch('/api/pasillos-config', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ [key]: null })
+            }).catch(err => console.error('No se pudo borrar el ajuste del pasillo:', err));
+
             renderPasillosView();
             mostrarToastSistema('🗑️ Pasillo eliminado exitosamente.');
         } else {
@@ -2302,7 +2382,8 @@ document.addEventListener('DOMContentLoaded', () => {
     // El dashboard carga reportes e historial al inicio
     cargarReportes();
     cargarHistorial();
-    renderPasillosView();
+    // Primero se lee lo que hay en el servidor y después se dibuja el panel.
+    sincronizarConfigPasillos().then(renderPasillosView);
 
     // Preferencias: se cargan al entrar y se guardan al cambiarlas
     cargarSettings();

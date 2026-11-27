@@ -235,6 +235,20 @@ el catálogo completo sin borrar nada.
   La elección se guarda en `registros/pasillos_config.json` y se comparte con
   todos los equipos. **Automático** vuelve a elegirlo por el nombre.
 
+### Ajustes de pasillos compartidos
+
+Los ajustes viven en `registros/pasillos_config.json` y **manda el servidor**:
+
+- El inicio y el panel leen ese archivo al abrirse. Si un equipo tiene datos
+  viejos guardados, se corrigen solos con lo que hay en el servidor.
+- Al habilitar, renombrar o cambiar el icono de un pasillo se envía **sólo ese
+  pasillo**. Así un equipo atrasado no deshace lo hecho desde un teléfono.
+- Un pasillo deshabilitado no aparece en el inicio (sí en el panel, en gris).
+- Al eliminar un pasillo se borran su catálogo y su ajuste, para que no vuelva
+  a aparecer al sincronizar.
+- Si una clave quedó guardada con otro formato (`"PARED 1 "` con espacio, por
+  ejemplo), el servidor la alinea con el catálogo al arrancar.
+
 ## Seguridad
 
 Estado actual del proyecto:

@@ -78,7 +78,16 @@ function mostrarPantallaPasillos(user) {
         document.getElementById('btn-ir-sistema-interno').style.display = 'inline-flex';
     }
     setTimeout(function () {
-        if (typeof renderizarPasillosInicio === 'function') renderizarPasillosInicio();
+        if (typeof renderizarPasillosInicio !== 'function') return;
+        // Ya hay sesión: recién ahora se pueden leer los ajustes del servidor.
+        // Antes se dibujaba con lo guardado en el equipo y podía mostrar
+        // pasillos de más o de menos.
+        renderizarPasillosInicio();
+        if (typeof traerConfigPasillos === 'function') {
+            traerConfigPasillos().then(function (cambio) {
+                if (cambio) renderizarPasillosInicio();
+            });
+        }
     }, 100);
 }
 
@@ -443,52 +452,61 @@ document.getElementById('perfil-overlay').addEventListener('click', function (e)
 
 // Inicializar avatar Y pasillos cuando se muestra la pantalla de pasillos
 const _origTransition = transitionToPasillos;
+// Fusiona la configuración del servidor en la copia de este equipo.
+// Manda el servidor: así lo que se habilita o renombra desde un celular se ve
+// igual en todos lados.
+function fusionarConfigPasillos(configGlobal) {
+    if (!configGlobal || typeof configGlobal !== 'object') return false;
+
+    const configLocal = JSON.parse(localStorage.getItem('fenix_pasillos_config') || '{}') || {};
+    const configFusionada = Object.assign({}, configLocal);
+
+    Object.keys(configGlobal).forEach(function (key) {
+        const remoto = configGlobal[key] || {};
+        const local = configLocal[key] || {};
+
+        // Extras: manda el servidor, pero no se pierden los que este
+        // teléfono agregó y todavía no pudo compartir (van al final,
+        // en índices que el servidor todavía no conoce).
+        const extras = Array.isArray(remoto.extraProducts) ? remoto.extraProducts.slice() : [];
+        const locales = Array.isArray(local.extraProducts) ? local.extraProducts : [];
+        for (let i = extras.length; i < locales.length; i++) {
+            if (locales[i] !== undefined) extras[i] = locales[i];
+        }
+
+        const fusion = Object.assign({}, local, remoto, {
+            extraProducts: extras,
+            renamedProducts: Object.assign({}, remoto.renamedProducts || {}, local.renamedProducts || {}),
+            scannedProducts: Object.assign({}, remoto.scannedProducts || {}, local.scannedProducts || {})
+        });
+
+        // El servidor manda: si no tiene lista del último inventario,
+        // no se conserva una vieja en este teléfono.
+        if (!remoto.ultimoInventario) delete fusion.ultimoInventario;
+        if (!remoto.inventarioAcumulado) delete fusion.inventarioAcumulado;
+
+        configFusionada[key] = fusion;
+    });
+
+    localStorage.setItem('fenix_pasillos_config', JSON.stringify(configFusionada));
+    return true;
+}
+
+function traerConfigPasillos() {
+    const baseUrl = window.location.protocol === 'file:' ? 'http://localhost:8000' : '';
+    return fetch(baseUrl + '/api/pasillos-config?t=' + Date.now(), { cache: 'no-store' })
+        .then(res => (res.ok ? res.json() : null))
+        .then(configGlobal => fusionarConfigPasillos(configGlobal))
+        .catch(() => false);
+}
+
 transitionToPasillos = function () {
     _origTransition();
     setTimeout(() => {
         actualizarAvatarUI();
-        const baseUrl = window.location.protocol === 'file:' ? 'http://localhost:8000' : '';
-        fetch(baseUrl + '/api/pasillos-config?t=' + Date.now())
-            .then(res => res.json())
-            .then(configGlobal => {
-                if (!configGlobal || typeof configGlobal !== 'object') return;
-
-                const configLocal = JSON.parse(localStorage.getItem('fenix_pasillos_config') || '{}') || {};
-                const configFusionada = Object.assign({}, configLocal);
-
-                Object.keys(configGlobal).forEach(function (key) {
-                    const remoto = configGlobal[key] || {};
-                    const local = configLocal[key] || {};
-
-                    // Extras: manda el servidor, pero no se pierden los que este
-                    // teléfono agregó y todavía no pudo compartir (van al final,
-                    // en índices que el servidor todavía no conoce).
-                    const extras = Array.isArray(remoto.extraProducts) ? remoto.extraProducts.slice() : [];
-                    const locales = Array.isArray(local.extraProducts) ? local.extraProducts : [];
-                    for (let i = extras.length; i < locales.length; i++) {
-                        if (locales[i] !== undefined) extras[i] = locales[i];
-                    }
-
-                    const fusion = Object.assign({}, local, remoto, {
-                        extraProducts: extras,
-                        renamedProducts: Object.assign({}, remoto.renamedProducts || {}, local.renamedProducts || {}),
-                        scannedProducts: Object.assign({}, remoto.scannedProducts || {}, local.scannedProducts || {})
-                    });
-
-                    // El servidor manda: si no tiene lista del último inventario,
-                    // no se conserva una vieja en este teléfono.
-                    if (!remoto.ultimoInventario) delete fusion.ultimoInventario;
-                    if (!remoto.inventarioAcumulado) delete fusion.inventarioAcumulado;
-
-                    configFusionada[key] = fusion;
-                });
-
-                localStorage.setItem('fenix_pasillos_config', JSON.stringify(configFusionada));
-            })
-            .catch(e => console.log('Usando config de pasillos local'))
-            .finally(() => {
-                renderizarPasillosInicio();
-            });
+        traerConfigPasillos().finally(() => {
+            renderizarPasillosInicio();
+        });
     }, 600);
 };
 
@@ -681,10 +699,20 @@ function mostrarModalPartes(key, name, icon, totalItems, chunkSize) {
 
 // Llamar directamente (el DOM ya está listo cuando este script ejecuta)
 // También registrar en DOMContentLoaded por si acaso
-if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', renderizarPasillosInicio);
-} else {
+function iniciarInicio() {
+    // Primero se dibuja con lo que hay guardado y enseguida se corrige con
+    // la configuración del servidor, para que no queden pasillos de más ni
+    // de menos por datos viejos de este equipo.
     renderizarPasillosInicio();
+    traerConfigPasillos().then(function (cambio) {
+        if (cambio) renderizarPasillosInicio();
+    });
+}
+
+if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', iniciarInicio);
+} else {
+    iniciarInicio();
 }
 
 // Exponer globalmente para re-renderizar tras el login

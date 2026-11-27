@@ -417,6 +417,32 @@ depender del nombre técnico que genera el sistema.
 
 ---
 
+### 17. Pasillos que aparecían en un equipo y no en otro
+
+**Qué pasaba**
+
+- El panel mostraba la copia de los ajustes guardada en ese navegador y la
+  volvía a subir **entera**. Un equipo atrasado pisaba lo que se había
+  habilitado o renombrado desde un teléfono.
+- Borrar un pasillo lo quitaba del catálogo pero no de los ajustes, así que
+  volvía a aparecer al sincronizar.
+
+**Qué se cambió**
+
+- El inicio y el panel leen los ajustes del servidor al abrirse, y el servidor
+  es el que manda.
+- Cada cambio (habilitar, renombrar, icono) se envía sólo para ese pasillo.
+- Eliminar un pasillo borra también su ajuste, en el panel y en el servidor.
+- Al arrancar, el servidor alinea claves viejas mal guardadas (por ejemplo
+  `"PARED 1 "` con un espacio de más) con las del catálogo.
+
+**Cómo mejora**
+
+Lo que se habilita desde un celular se ve igual en la computadora, y un pasillo
+eliminado no reaparece solo.
+
+---
+
 ## Hallazgos corregidos
 
 | ID | Hallazgo | Estado |
