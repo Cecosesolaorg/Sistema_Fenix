@@ -467,6 +467,25 @@ con los nombres que usa el equipo. Los 23 pasillos anteriores se retiraron.
 
 ---
 
+### 19. Pasillos que faltaban
+
+**Qué se cambió**
+
+- Se agregaron **9 pasillos** a los 22 del catálogo: `PARTE DE ARRIBA 7`, `8` y
+  `9`, `CAJAS 1 A LA 11`, `CAJAS 12 A LA 22`, `CUARTICO DE VIVERES`,
+  `GRANOS`, `CAVA CUARTO` y `PRODUCTOS DE CAMBIO`.
+- El catálogo quedó en **31 pasillos y 903 productos**.
+- Se quitaron tres productos repetidos dentro del mismo pasillo: `LECHE
+  CONDENSADA MAITA*24` (Arriba 7), `HILO PABILO` (Cajas 12-22) y `DIABLITO
+  PLUMROSE*36` (Cuartico).
+
+**Cómo mejora**
+
+Los 31 pasillos que se cuentan aparecen en el inicio, en el panel y en
+Entregas.
+
+---
+
 ## Hallazgos corregidos
 
 | ID | Hallazgo | Estado |
